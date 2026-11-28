@@ -258,6 +258,7 @@ namespace EndfieldWidget {
       CheckShortcutPolicy(check);CheckBannerEndPolicy(check,folder);
       var previous=Json.Encode(config);var oldBanners=bannerState;var oldSchedule=schedule;
       var oldActivity=gameActivity;var oldProbe=gameProbe;var oldLauncher=gameLauncher;var oldFocus=gameFocuser;var oldStartProbe=gameStartProbe;var oldStart=gameStartedAt;bool oldApprox=approximateSession;
+      var oldClockProbe=gameClockProbe;var oldClock=lastGameClock;var oldElapsed=gameElapsedBase;var oldAwake=gameAwakeBaseline;var oldProcess=gameSessionProcessId;
       var oldShortcuts=shortcuts;bool oldToggle=globalToggleKey,oldMenu=globalMenuKey;Window dialog=null;
       var original=BannerClient.Select(bannerState,DateTimeOffset.UtcNow,config.BannerRegion=="Asia");
       try {
@@ -299,12 +300,13 @@ namespace EndfieldWidget {
         check(Find<Grid>("PortraitFade").ClipToBounds && Find<Grid>("FullPortraitTransform").OpacityMask!=null && Find<Grid>("CompactPortraitTransform").OpacityMask!=null,"Fixed and moving portrait masks protect the crop edges even when zooming out");
         window.UpdateLayout();SaveImage(window,Path.Combine(folder,"widget-crop.png"));
         var serialized=new JavaScriptSerializer().Deserialize<Config>(Json.Encode(config));serialized.NormalizeStudio();check(serialized.Frame("si",false).Zoom==.8 && serialized.Frame("si",true).Zoom==1.35,"Per-operator and per-mode crop preferences survive profile serialization");
-        int focuses=0;var now=DateTimeOffset.UtcNow;gameActivity=new GameActivity();gameProbe=()=>true;gameStartProbe=()=>now.AddMinutes(-32);gameFocuser=()=>{focuses++;return true;};PollGameActivity(now);PaintSession(now.AddSeconds(7));
+        var clock=new GameClockReading{Awake=TimeSpan.FromHours(1)};gameClockProbe=()=>clock;lastGameClock=null;
+        int focuses=0;var now=DateTimeOffset.UtcNow;gameActivity=new GameActivity();gameProbe=()=>true;gameStartProbe=()=>now.AddMinutes(-32);gameFocuser=()=>{focuses++;return true;};PollGameActivity(now);clock.Awake+=TimeSpan.FromSeconds(7);PaintSession();
         check(!approximateSession && Find<TextBlock>("SessionLabel").Text.Contains("32:07"),"A known game process start provides the actual session duration");
         await LaunchGame();check(focuses==1 && launches==1,"Clicking an existing game restores its window and never sends a second launch request");
         gameFocuser=()=>false;await LaunchGame();check(gameLaunchError.Contains("window") && Find<Button>("PlayButton").IsEnabled,"A temporarily unavailable game window leaves a recoverable focus action");
-        gameActivity=new GameActivity();gameStartProbe=()=>null;PollGameActivity(now);PaintSession(now.AddMinutes(3));check(approximateSession && Find<TextBlock>("SessionLabel").Text.Contains("≈03:00"),"When Windows cannot expose process start time, the observed session duration is clearly approximate");
-        config.ShowSessionTime=false;PaintSession(now);check(Find<TextBlock>("SessionLabel").Visibility==Visibility.Collapsed && Find<TextBlock>("CompactSessionLabel").Visibility==Visibility.Collapsed,"The session timer can be hidden independently in both existing modes");
+        gameActivity=new GameActivity();gameStartProbe=()=>null;PollGameActivity(now);clock.Awake+=TimeSpan.FromMinutes(3);PaintSession();check(approximateSession && Find<TextBlock>("SessionLabel").Text.Contains("≈03:00"),"When Windows cannot expose process start time, the observed session duration is clearly approximate");
+        config.ShowSessionTime=false;PaintSession();check(Find<TextBlock>("SessionLabel").Visibility==Visibility.Collapsed && Find<TextBlock>("CompactSessionLabel").Visibility==Visibility.Collapsed,"The session timer can be hidden independently in both existing modes");
         gameActivity=new GameActivity();gameProbe=()=>false;gameLaunchError="";UpdateGameLaunchControls();
         config.ShowSessionTime=true;dialog=SettingsWindow();dialog.WindowStartupLocation=WindowStartupLocation.Manual;dialog.Left=dialog.Top=-10000;dialog.Show();dialog.UpdateLayout();
         ((Slider)dialog.FindName("CropZoomSlider")).Value=110;((ComboBox)dialog.FindName("CropModeSelector")).SelectedIndex=1;((Slider)dialog.FindName("CropYSlider")).Value=-25;
@@ -329,6 +331,7 @@ namespace EndfieldWidget {
         if(dialog!=null)dialog.Close();if(calendarDialog!=null)calendarDialog.Close();if(shortcuts!=null && shortcuts!=oldShortcuts)shortcuts.Clear();shortcuts=oldShortcuts;globalToggleKey=oldToggle;globalMenuKey=oldMenu;
         var restored=new JavaScriptSerializer().Deserialize<Config>(previous);foreach(var property in typeof(Config).GetProperties())if(property.CanRead && property.CanWrite)property.SetValue(config,property.GetValue(restored,null),null);
         config.NormalizeStudio();bannerState=oldBanners;schedule=oldSchedule;gameActivity=oldActivity;gameProbe=oldProbe;gameLauncher=oldLauncher;gameFocuser=oldFocus;gameStartProbe=oldStartProbe;gameStartedAt=oldStart;approximateSession=oldApprox;gameLaunchError="";
+        gameClockProbe=oldClockProbe;lastGameClock=oldClock;gameElapsedBase=oldElapsed;gameAwakeBaseline=oldAwake;gameSessionProcessId=oldProcess;
         currentArtKey="";ApplyDebut(original);ApplyDesignPreset();ApplyTextScale();ApplyArtworkAppearance();ApplyPortraitCrop();ApplyHoverOpacity();ApplyLayout(true);Paint();UpdateGameLaunchControls();SavePosition();
       }
     }

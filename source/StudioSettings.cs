@@ -46,7 +46,7 @@ namespace EndfieldWidget {
       foreach(string name in new[]{"PortraitOpacityRow","PortraitOpacitySlider","WatermarkSettingRow"}){var control=(FrameworkElement)dialog.FindName(name);appearance.Children.Remove(control);framing.Children.Add(control);}
       WireCropSettings(dialog,framing);
       var game=(StackPanel)dialog.FindName("GameSettingsPanel");
-      StudioSwitch(dialog,game,"SessionTimeSwitch",L.T("Time in game"),config.ShowSessionTime,v=>{config.ShowSessionTime=v;PaintSession(DateTimeOffset.UtcNow);SavePosition();});
+      StudioSwitch(dialog,game,"SessionTimeSwitch",L.T("Time in game"),config.ShowSessionTime,v=>{config.ShowSessionTime=v;PaintSession();SavePosition();});
       var calendar=RegisterControl(dialog,"OpenCalendarButton",new Button{Content=L.T("Open calendar"),FontSize=11,Padding=new Thickness(10,7,10,7),Margin=new Thickness(0,10,0,0),HorizontalAlignment=HorizontalAlignment.Left});calendar.Click+=(s,e)=>ShowCalendar();game.Children.Add(calendar);
       var placement=(StackPanel)dialog.FindName("DesktopSettingsPanel");
       WirePlacementSettings(dialog,SettingsSection(placement,L.T("Precise placement")));WireShortcutSettings(dialog,SettingsSection(placement,L.T("Keyboard shortcuts")));

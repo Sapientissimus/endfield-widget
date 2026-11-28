@@ -17,8 +17,7 @@ namespace EndfieldWidget {
   partial class Widget {
     TimeSpan BackgroundInterval(DateTimeOffset now) {
       bool visible=window.IsVisible;
-      bool seconds=visible && !config.MicroMode && config.ShowSessionTime && gameActivity.Running;
-      var delay=recovery.Interval(seconds,now,refreshBusy);
+      var delay=recovery.Interval(now,refreshBusy);
       Action<DateTimeOffset> deadline=at=>{if(at>now && at-now<delay)delay=at-now;};
       Action<DateTimeOffset> countdown=at=>{if(at<=now)return;deadline(at);var next=RefreshTiming.CountdownDelay(at-now);if(next<delay)delay=next;};
       if(recovery.Online && !refreshBusy) {

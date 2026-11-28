@@ -42,11 +42,12 @@ namespace EndfieldWidget {
               if(!ProcessIdToSessionId(id,out owner))unknown=true;
               else if(owner==session) {
                 found=true;
+                if(!result.Started.HasValue && (!result.ProcessId.HasValue || id<result.ProcessId))result.ProcessId=id;
                 using(var process=OpenProcess(0x1000,false,id)) {
                   long created,exited,kernel,user;
                   if(!process.IsInvalid && GetProcessTimes(process,out created,out exited,out kernel,out user)) {
                     var start=new DateTimeOffset(DateTime.FromFileTimeUtc(created));
-                    if(!result.Started.HasValue || start<result.Started)result.Started=start;
+                    if(!result.Started.HasValue || start<result.Started || (start==result.Started && id<result.ProcessId)){result.Started=start;result.ProcessId=id;}
                   }
                 }
               }

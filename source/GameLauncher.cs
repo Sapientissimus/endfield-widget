@@ -55,6 +55,7 @@ namespace EndfieldWidget {
     Func<string,GameLaunchTarget> gameTargetResolver;
     Func<bool?> gameProbe;
     DateTimeOffset? observedGameStart;
+    uint? observedGameProcessId;
     GameActivity gameActivity=new GameActivity();
     DispatcherTimer gameWatchTimer;
     Forms.ToolStripMenuItem trayGamePlay;
@@ -71,8 +72,9 @@ namespace EndfieldWidget {
           GameInstallations.Launch(gameTargetResolver(path));
         });
       };
-      gameProbe=()=>{if(preview || Storage.Isolated)return (bool?)false;var observation=GameActivity.Sample();observedGameStart=observation.Started;return observation.Running;};
+      gameProbe=()=>{if(preview || Storage.Isolated)return (bool?)false;var observation=GameActivity.Sample();observedGameStart=observation.Started;observedGameProcessId=observation.ProcessId;return observation.Running;};
       gameStartProbe=()=>observedGameStart;
+      gameIdentityProbe=()=>observedGameProcessId;
       gameFocuser=()=>!preview && !Storage.Isolated && GameWindow.Focus();
       Find<Button>("PlayButton").Click+=(s,e)=>QueueGameLaunch();
       Find<Button>("CompactPlayButton").Click+=(s,e)=>QueueGameLaunch();
@@ -100,13 +102,17 @@ namespace EndfieldWidget {
       }
       if(trayGamePlay!=null){trayGamePlay.Text=label;trayGamePlay.Enabled=enabled;trayGamePlay.ToolTipText=hint;}
     }
-    void PollGameActivity(DateTimeOffset now) {
-      if(closing || extrasDisposed || recovery.Suspended)return;
+    void PollGameActivity(DateTimeOffset now,bool recoveryRequested=false) {
+      if(closing || extrasDisposed)return;
+      var clock=gameClockProbe();
+      if(ObserveGameClock(clock)){gameResumeReconciled=false;ApplyPowerState(PowerModes.Resume,now);return;}
+      if(recovery.Suspended)return;
       bool? observed=null;try{observed=gameProbe();}catch{}
+      bool resumeExit=gameActivity.AwaitingResumeSample;
       bool wasRunning=gameActivity.Running,exited=gameActivity.Observe(observed);
-      ObserveSession(wasRunning,now);
-      if(wasRunning!=gameActivity.Running){if(gameActivity.Running)gameLaunchError="";UpdateGameLaunchControls();PaintSession(now);AdjustBackgroundTimer();}
-      if(exited && !string.IsNullOrEmpty(accountToken))RequestRecovery(now);
+      ObserveSession(wasRunning,observed,now,clock);
+      if(wasRunning!=gameActivity.Running){if(gameActivity.Running)gameLaunchError="";UpdateGameLaunchControls();PaintSession();AdjustBackgroundTimer();}
+      if(exited && !recoveryRequested && !(resumeExit && recovery.Pending) && !string.IsNullOrEmpty(accountToken))RequestRecovery(now);
     }
     void DisposeGameLauncher(){if(gameWatchTimer!=null){gameWatchTimer.Stop();gameWatchTimer=null;}}
     async Task LaunchGame() {

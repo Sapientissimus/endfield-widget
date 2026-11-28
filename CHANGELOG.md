@@ -2,6 +2,12 @@
 
 ## 1.3.1
 
+**Build 18 · Testing**
+
+- The in-game clock updates every second independently of the widget's background refresh. Sanity and event countdowns still update at their scheduled times.
+- After the laptop wakes, the widget checks whether Endfield is still running. Time spent asleep is excluded from an ongoing game session.
+- Calendar cards reuse formatted event dates and times between countdown updates. Changing the interface language or Windows time zone refreshes their formatting.
+
 **Build 17**
 
 - Light the portrait and tint the Sanity readout and Play action using colors from the featured operator. Settings and menus share the calendar's graphite surfaces.

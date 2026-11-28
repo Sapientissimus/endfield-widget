@@ -60,8 +60,8 @@ namespace EndfieldWidget {
         sanity=new Sanity{Current=9,Maximum=10,Checked=DateTimeOffset.MaxValue};
         check(BackgroundInterval(now)==TimeSpan.FromSeconds(15),"A corrupt future cache timestamp cannot overflow the new timer calculation");
         sanity=null;gameActivity.Observe(true);config.ShowSessionTime=true;
-        check(BackgroundInterval(now)==TimeSpan.FromSeconds(1),"A displayed game session keeps its one-second counter");
-        config.MicroMode=true;check(BackgroundInterval(now)==TimeSpan.FromSeconds(15),"The micro mode skips second ticks because it has no session counter");config.MicroMode=false;gameActivity.Observe(false);gameActivity.Observe(false);config.ShowSessionTime=false;
+        check(BackgroundInterval(now)==TimeSpan.FromSeconds(15),"Displaying the session clock does not shorten the background refresh interval");
+        config.MicroMode=true;check(BackgroundInterval(now)==TimeSpan.FromSeconds(15),"Micro mode keeps its normal background cadence");config.MicroMode=false;gameActivity.Observe(false);gameActivity.Observe(false);config.ShowSessionTime=false;
         recovery.Pending=true;recovery.Due=now.AddSeconds(2);check(BackgroundInterval(now)==TimeSpan.FromSeconds(2),"Reconnect recovery retains its prompt two-second deadline");recovery.Pending=false;
         foreach(double remaining in new[]{35.0,60,61,3599,3600,3601,86399,86400,86401,172800.4}) {
           var span=TimeSpan.FromSeconds(remaining);var delay=RefreshTiming.CountdownDelay(span);string value=Clock.Remaining(span);

@@ -17,14 +17,14 @@ namespace EndfieldWidget {
       var now=DateTimeOffset.UtcNow;var state=new RefreshRecovery();
       check(IsTransientFailure(new SkportException(SkportStage.Sanity,SkportProblem.Network)) && IsTransientFailure(new SkportException(SkportStage.Sanity,SkportProblem.Timeout)),"Transport failures and timeouts enable connection retries");
       check(!IsTransientFailure(new SkportException(SkportStage.Login,SkportProblem.Rejected,401)) && !IsTransientFailure(new SkportException(SkportStage.Sanity,SkportProblem.Rejected,429)) && !IsTransientFailure(new FormatException()),"Invalid credentials, rate limits and changed article formats do not cause rapid retry loops");
-      check(state.Interval(false,now,false).TotalSeconds==15 && state.Interval(true,now,false).TotalSeconds==1,"Idle runtime polling is relaxed while an active session retains its one-second clock");
+      check(state.Interval(now,false).TotalSeconds==15,"Idle background polling runs every fifteen seconds");
       int old=state.Epoch;state.Request(now);int epoch=state.Epoch;state.Request(now.AddMilliseconds(600));
       check(state.Pending && epoch!=old && state.Epoch==epoch && state.Due==now.AddSeconds(2),"A burst of recovery events coalesces without postponing the first refresh");
-      check(state.Interval(false,now,false).TotalSeconds==2 && state.Interval(false,now,true).TotalSeconds==15,"Recovery starts promptly without polling quickly during an in-flight request");
+      check(state.Interval(now,false).TotalSeconds==2 && state.Interval(now,true).TotalSeconds==15,"Recovery starts promptly without polling quickly during an in-flight request");
       state.Pending=false;state.Finished(epoch,now,false);
       check(state.Pending && state.Due==now.AddSeconds(15),"An internet failure schedules a retry even when the network adapter stayed available");
       state.Pending=false;state.Finished(epoch,now,false);
-      check(state.Due==now.AddSeconds(30) && state.Interval(false,now,false).TotalSeconds==15,"Repeated connection failures back off while hidden ticking remains slow");
+      check(state.Due==now.AddSeconds(30) && state.Interval(now,false).TotalSeconds==15,"Repeated connection failures back off while hidden ticking remains slow");
       for(int i=0;i<10;i++){state.Pending=false;state.Finished(epoch,now,false);}
       check(state.Due==now.AddMinutes(5),"Connection retry delays are capped at five minutes");
       state.Pending=false;state.Finished(epoch,now,true);check(!state.Pending && state.Attempts==0,"A successful refresh clears the retry state");
@@ -78,6 +78,29 @@ namespace EndfieldWidget {
         check(GetGuiResources(process.Handle,0)<=gdi+4 && GetGuiResources(process.Handle,1)<=user+4,"Repeated tray icon replacement releases bitmap, drawing and HICON resources");
       }
     }
+    void CheckSessionClockTimer(Action<bool,string> check) {
+      var activity=gameActivity;
+      bool showTime=config.ShowSessionTime,micro=config.MicroMode,visible=window.IsVisible,suspended=recovery.Suspended;
+      try {
+        window.Show();config.MicroMode=false;config.ShowSessionTime=true;recovery.Suspended=false;
+        gameActivity=new GameActivity();gameActivity.Observe(true);AdjustBackgroundTimer();
+        check(sessionClockTimer.IsEnabled && sessionClockTimer.Interval==TimeSpan.FromSeconds(1),"The visible game clock gets its own one-second timer");
+        window.Hide();
+        check(!sessionClockTimer.IsEnabled,"Hiding the widget stops the game clock timer");
+        window.Show();config.MicroMode=true;AdjustBackgroundTimer();
+        check(!sessionClockTimer.IsEnabled,"Micro mode suspends the clock it does not display");
+        config.MicroMode=false;config.ShowSessionTime=false;AdjustBackgroundTimer();
+        check(!sessionClockTimer.IsEnabled,"Disabling elapsed time stops the game clock timer");
+        config.ShowSessionTime=true;recovery.Suspended=true;AdjustBackgroundTimer();
+        check(!sessionClockTimer.IsEnabled,"The game clock stays stopped during sleep");
+        recovery.Suspended=false;gameActivity.Observe(false);gameActivity.Observe(false);AdjustBackgroundTimer();
+        check(!sessionClockTimer.IsEnabled,"The game clock stops after the game exits");
+      } finally {
+        gameActivity=activity;config.ShowSessionTime=showTime;config.MicroMode=micro;recovery.Suspended=suspended;
+        if(visible)window.Show();else window.Hide();
+        AdjustBackgroundTimer();
+      }
+    }
     async Task CheckBackgroundFeatures(Action<bool,string> check,string folder) {
       CheckRecoveryPolicy(check);CheckTrayReadings(check,folder);
       var oldTimer=timer;bool oldStarted=runtimeStarted,oldAwaiting=awaitingFreshSanity,oldVisible=window.IsVisible,oldLiveSanity=liveSanity,oldLiveNews=liveNews,oldVerified=bannersVerified;
@@ -85,7 +108,7 @@ namespace EndfieldWidget {
       var oldRecovery=new RefreshRecovery {Epoch=recovery.Epoch,Attempts=recovery.Attempts,Pending=recovery.Pending,Suspended=recovery.Suspended,Online=recovery.Online,Due=recovery.Due,LastTick=recovery.LastTick};
       var previousTray=tray;var previousIcon=trayStatusIcon;string previousKey=trayIconKey;
       try {
-        InitializeBackgroundLoop();timer.Stop();window.Hide();
+        InitializeBackgroundLoop();CheckSessionClockTimer(check);timer.Stop();window.Hide();
         check(!runtimeSubscribed && timer.Interval.TotalSeconds==15,"The isolated hidden runtime uses the slower timer without subscribing to real power or network changes");
         var now=DateTimeOffset.UtcNow;nextNews=nextSanity=nextBanner=now.AddHours(1);recovery.LastTick=now;
         int refreshes=0;bool forced=false;

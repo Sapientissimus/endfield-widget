@@ -30,10 +30,11 @@ namespace EndfieldWidget {
     public bool ObserveTick(DateTimeOffset now) {
       bool gap=LastTick!=DateTimeOffset.MinValue && ((now-LastTick).TotalSeconds>45 || now<LastTick.AddSeconds(-1));LastTick=now;return gap;
     }
-    public TimeSpan Interval(bool secondClock,DateTimeOffset now,bool busy){return TimeSpan.FromSeconds(secondClock?1:Pending && Online && !Suspended && !busy?Math.Max(1,Math.Min(15,(Due-now).TotalSeconds)):15);}
+    public TimeSpan Interval(DateTimeOffset now,bool busy){return TimeSpan.FromSeconds(Pending && Online && !Suspended && !busy?Math.Max(1,Math.Min(15,(Due-now).TotalSeconds)):15);}
   }
   partial class Widget {
     readonly RefreshRecovery recovery=new RefreshRecovery();
+    DispatcherTimer sessionClockTimer;
     bool runtimeStarted,runtimeSubscribed,awaitingFreshSanity;
     bool retrySanity,retryNews,retryBanners;
     Func<bool,Task> backgroundRefreshOverride;
@@ -49,6 +50,11 @@ namespace EndfieldWidget {
       runtimeStarted=true;awaitingFreshSanity=!string.IsNullOrEmpty(accountToken);recovery.LastTick=DateTimeOffset.UtcNow;
       timer=new DispatcherTimer(DispatcherPriority.Background,window.Dispatcher);
       timer.Tick+=async(s,e)=>await BackgroundTick(DateTimeOffset.UtcNow);
+      sessionClockTimer=new DispatcherTimer(DispatcherPriority.Background,window.Dispatcher){Interval=TimeSpan.FromSeconds(1)};
+      sessionClockTimer.Tick+=(s,e)=>{
+        PaintSession();
+        TickCalendar(DateTimeOffset.UtcNow);
+      };
       if(!preview && !Storage.Isolated) {
         SystemEvents.PowerModeChanged+=PowerChanged;NetworkChange.NetworkAvailabilityChanged+=NetworkChanged;NetworkChange.NetworkAddressChanged+=AddressChanged;
         SystemEvents.TimeChanged+=TimeSettingsChanged;SystemEvents.UserPreferenceChanged+=RegionalSettingsChanged;runtimeSubscribed=true;
@@ -56,7 +62,13 @@ namespace EndfieldWidget {
       }
       AdjustBackgroundTimer();if(!recovery.Suspended)timer.Start();UpdateTrayStatus(DateTimeOffset.UtcNow);
     }
-    void AdjustBackgroundTimer(){if(runtimeStarted && timer!=null){var interval=BackgroundInterval(DateTimeOffset.UtcNow);if(timer.Interval!=interval)timer.Interval=interval;}}
+    void AdjustBackgroundTimer() {
+      if(!runtimeStarted || timer==null)return;
+      var interval=BackgroundInterval(DateTimeOffset.UtcNow);
+      if(timer.Interval!=interval)timer.Interval=interval;
+      if(sessionClockTimer!=null)
+        sessionClockTimer.IsEnabled=!closing && !recovery.Suspended && window.IsVisible && !config.MicroMode && config.ShowSessionTime && gameActivity.Running;
+    }
     void UpdateSurfaceState() {
       var now=DateTimeOffset.UtcNow;
       if(window.IsVisible)Paint();else{PrepareOperatorArt(now);UpdateTrayStatus(now);}
@@ -79,8 +91,19 @@ namespace EndfieldWidget {
       UpdateSurfaceState();AdjustBackgroundTimer();
     }
     void ApplyPowerState(PowerModes mode,DateTimeOffset now) {
-      if(mode==PowerModes.Suspend){recovery.Suspend();InvalidateLiveReadings();if(timer!=null && runtimeStarted)timer.Stop();UpdateSurfaceState();}
-      else if(mode==PowerModes.Resume){ApplyLocalTimeSettings();recovery.Suspended=false;recovery.LastTick=now;RequestRecovery(now);if(timer!=null && runtimeStarted)timer.Start();}
+      if(mode==PowerModes.Suspend){
+        if(recovery.Suspended)return;
+        // Keep the last watchdog sample: a queued suspend callback may itself run after waking.
+        gameResumeReconciled=false;
+        recovery.Suspend();InvalidateLiveReadings();if(timer!=null && runtimeStarted)timer.Stop();if(sessionClockTimer!=null)sessionClockTimer.Stop();UpdateSurfaceState();
+      }
+      else if(mode==PowerModes.Resume){
+        bool slept=ObserveGameClock(gameClockProbe());
+        if(!recovery.Suspended && gameResumeReconciled && !slept)return;
+        gameResumeReconciled=true;recovery.Suspended=false;recovery.LastTick=now;
+        gameActivity.VerifyAfterResume();PollGameActivity(now,true);
+        ApplyLocalTimeSettings();RequestRecovery(now);if(timer!=null && runtimeStarted)timer.Start();
+      }
     }
     void ApplyNetworkState(bool available,DateTimeOffset now) {
       recovery.SetOnline(available,now);InvalidateLiveReadings();if(available)nextNews=nextSanity=nextBanner=DateTimeOffset.MinValue;
@@ -97,6 +120,7 @@ namespace EndfieldWidget {
     void NetworkChanged(object sender,NetworkAvailabilityEventArgs e){PostBackground(()=>ApplyNetworkState(e.IsAvailable,DateTimeOffset.UtcNow));}
     void AddressChanged(object sender,EventArgs e){PostBackground(()=>{bool available=true;try{available=NetworkInterface.GetIsNetworkAvailable();}catch{}ApplyNetworkState(available,DateTimeOffset.UtcNow);});}
     void DisposeBackgroundLoop() {
+      if(sessionClockTimer!=null){sessionClockTimer.Stop();sessionClockTimer=null;}
       if(runtimeSubscribed){SystemEvents.PowerModeChanged-=PowerChanged;NetworkChange.NetworkAvailabilityChanged-=NetworkChanged;NetworkChange.NetworkAddressChanged-=AddressChanged;SystemEvents.TimeChanged-=TimeSettingsChanged;SystemEvents.UserPreferenceChanged-=RegionalSettingsChanged;runtimeSubscribed=false;}
       runtimeStarted=false;
     }

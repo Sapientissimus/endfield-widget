@@ -88,7 +88,7 @@ namespace EndfieldWidget {
       config.RememberMode();config.ActivateMode(mode);ApplyLayout(true);SavePosition();
     }
     void PaintStudio(DateTimeOffset now) {
-      UpdateSanityStyle();PaintSession(now);
+      UpdateSanityStyle();PaintSession();
       Text("MicroSanity",Find<TextBlock>("SanityNumber").Text+Find<TextBlock>("SanityMaximum").Text);
       bool fresh=sanity!=null && accountToken.Length>0 && !awaitingFreshSanity && sanityError.Length==0 && now>=sanity.Checked && now-sanity.Checked<=TimeSpan.FromMinutes(15);
       var full=sanity==null?(DateTimeOffset?)null:sanity.LocalFullAt();

@@ -48,6 +48,7 @@ namespace EndfieldWidget {
       return new GameEvent{Name=name,Source=NewsClient.NewsUrl+"/"+cid,Published=publication.ToUnixTimeSeconds(),EuropeStartUnix=start.ToUnixTimeSeconds(),AsiaStartUnix=start.ToUnixTimeSeconds(),EuropeEndUnix=end.ToUnixTimeSeconds(),AsiaEndUnix=end.ToUnixTimeSeconds()};
     }
     static void CheckCalendarDomain(Action<bool,string> check) {
+      CheckCalendarCardRefresh(check);
       var savedZone=Clock.ZoneOverride;
       try {
         Clock.ZoneOverride=()=>TimeZoneInfo.Utc;var start=new DateTimeOffset(2028,2,28,23,0,0,TimeSpan.Zero);var end=start.AddHours(1);
@@ -112,6 +113,28 @@ namespace EndfieldWidget {
           check(fit.Left>=work.Left && fit.Top>=work.Top && fit.Right<=work.Right && fit.Bottom<=work.Bottom,"Calendar bounds stay on the selected monitor at DPI "+dpi.ToString(CultureInfo.InvariantCulture)+" / "+physical);
         }
       }finally{Clock.ZoneOverride=savedZone;}
+    }
+    static void CheckCalendarCardRefresh(Action<bool,string> check) {
+      var savedZone=Clock.ZoneOverride;string language=L.Code;
+      try {
+        var utc=TimeZoneInfo.Utc;Clock.ZoneOverride=()=>utc;L.Set("en");
+        var at=new DateTimeOffset(2026,11,5,23,30,0,TimeSpan.Zero);
+        var entry=new CalendarEntry{Id="refresh",Kind=CalendarKind.Maintenance,Name="Refresh",At=at,End=at.AddHours(2),PeriodStart=at,PeriodEnd=at.AddHours(2)};
+        var command=new CalendarSourceCommand(e=>{});var model=new CalendarCardModel(entry,at.AddMinutes(-1),command);
+        string time=model.TimeText,period=model.PeriodText,status=model.Status;
+        model.Refresh(at.AddMinutes(1));
+        check(model.TimeText==time && model.PeriodText==period && model.Status!=status,"An ongoing countdown refresh preserves fixed dates and updates its status");
+        foreach(string locale in new[]{"uk","en"}) {
+          L.Set(locale);
+          foreach(string id in new[]{"Tokyo Standard Time","UTC"}) {
+            var zone=TimeZoneInfo.FindSystemTimeZoneById(id);Clock.ZoneOverride=()=>zone;
+            var now=at.AddHours(1);model.Refresh(now);var fresh=new CalendarCardModel(entry,now,command);
+            check(model.TimeText==fresh.TimeText && model.PeriodText==fresh.PeriodText && model.DateHeading==fresh.DateHeading && model.Status==fresh.Status,"An existing card reformats dates after locale and timezone changes: "+locale+" / "+id);
+          }
+        }
+        model.Refresh(at.AddDays(1));var ended=new CalendarCardModel(entry,at.AddDays(1),command);
+        check(model.DateHeading==ended.DateHeading && model.Status==ended.Status,"Card refresh crosses midnight and interval end without retaining a stale heading or status");
+      }finally{Clock.ZoneOverride=savedZone;L.Set(language);}
     }
     static string CalendarArticle(DateTimeOffset published,string end) {
       return "<p>▼// Event Period</p><p>"+published.AddDays(1).ToString("MMM. d, yyyy 'at' HH:mm",CultureInfo.InvariantCulture)+" – "+end+" (server time)</p><p>Asia Server Time Zone: UTC+8</p><p>Americas / Europe Server Time Zone: UTC-5</p>";

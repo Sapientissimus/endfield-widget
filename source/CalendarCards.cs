@@ -36,6 +36,8 @@ namespace EndfieldWidget {
     public string PeriodLabel {get{return Entry.PeriodStart.HasValue && Entry.PeriodEnd.HasValue?L.T("PERIOD"):L.T(CalendarData.IsEnd(Entry.Kind)?"END":"START");}}
     readonly Func<CalendarEntry,CalendarDetailState> detailFactory;
     CalendarDetailState details;
+    CultureInfo formattedCulture;
+    TimeZoneInfo formattedZone;
     public CalendarDetailState Details {get{return details??(details=detailFactory(Entry));}}
     public string Source {get{return Entry.Source;}}
     public ImageSource Artwork {get;private set;}
@@ -52,20 +54,27 @@ namespace EndfieldWidget {
     internal CalendarCardModel(CalendarEntry entry,DateTimeOffset now,ICommand open):this(entry,now,open,e=>new CalendarDetailState(e,null)){}
     internal CalendarCardModel(CalendarEntry entry,DateTimeOffset now,ICommand open,Func<CalendarEntry,CalendarDetailState> factory){Entry=entry;detailFactory=factory;OpenSource=new CalendarEntryCommand(open,entry);Refresh(now);}
     internal void Refresh(DateTimeOffset now) {
-      string time=CalendarPresentation.Time(Entry),status=CalendarPresentation.Status(Entry,now);
-      string period;
-      if(Entry.DateOnly.HasValue) {
-        period=L.DateCaption(Entry.DateOnly.Value,true)+" · "+time;
-      } else if(Entry.PeriodStart.HasValue && Entry.PeriodEnd.HasValue) {
-        period=Clock.Date(Entry.PeriodStart.Value)+L.T(" at ")+Clock.Time(Entry.PeriodStart.Value)
-          +" — "+Clock.Date(Entry.PeriodEnd.Value)+L.T(" at ")+Clock.Time(Entry.PeriodEnd.Value);
-      } else {
-        period=Clock.Date(Entry.At)+L.T(" at ")+Clock.Time(Entry.At);
+      var culture=L.Culture;var zone=Clock.ZoneOverride==null?TimeZoneInfo.Local:Clock.ZoneOverride();
+      // Cards own immutable entries. Countdown updates need only status and the
+      // relative day heading; format fixed dates again only when locale/zone changes.
+      if(!ReferenceEquals(formattedCulture,culture) || !ReferenceEquals(formattedZone,zone)) {
+        string time=CalendarPresentation.Time(Entry);
+        string period;
+        if(Entry.DateOnly.HasValue) {
+          period=L.DateCaption(Entry.DateOnly.Value,true)+" · "+time;
+        } else if(Entry.PeriodStart.HasValue && Entry.PeriodEnd.HasValue) {
+          period=Clock.Date(Entry.PeriodStart.Value)+L.T(" at ")+Clock.Time(Entry.PeriodStart.Value)
+            +" — "+Clock.Date(Entry.PeriodEnd.Value)+L.T(" at ")+Clock.Time(Entry.PeriodEnd.Value);
+        } else {
+          period=Clock.Date(Entry.At)+L.T(" at ")+Clock.Time(Entry.At);
+        }
+        if(PeriodText!=period){PeriodText=period;Changed("PeriodText");}
+        if(TimeText!=time){TimeText=time;Changed("TimeText");Changed("AccessibleName");}
+        formattedCulture=culture;formattedZone=zone;
       }
-      if(PeriodText!=period){PeriodText=period;Changed("PeriodText");}
+      string status=CalendarPresentation.Status(Entry,now);
       DateTime date=Entry.DateOnly??Clock.Local(Entry.At<now && Entry.End.HasValue && Entry.End>now?now:Entry.At).Date;
       string heading=CalendarPresentation.Heading(date,Clock.Local(now).Date);
-      if(TimeText!=time){TimeText=time;Changed("TimeText");Changed("AccessibleName");}
       if(Status!=status){Status=status;Changed("Status");}if(DateHeading!=heading){DateHeading=heading;Changed("DateHeading");}
     }
     void Changed(string name){var handler=PropertyChanged;if(handler!=null)handler(this,new PropertyChangedEventArgs(name));}

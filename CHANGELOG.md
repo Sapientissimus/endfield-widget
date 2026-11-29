@@ -2,7 +2,7 @@
 
 ## 1.3.1
 
-**Build 19 · Testing**
+**Build 19**
 
 - The calendar fits its opening width to the filter names in the selected language. On narrow screens, the filters stay in one row with a dark scrollbar matching the event lists. Use the mouse wheel, drag the thumb or press Tab to reach the other categories.
 - The month and upcoming events fit the available window height. Long event lists scroll independently, and smaller windows can still scroll to the rest of the calendar.

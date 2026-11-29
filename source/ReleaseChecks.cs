@@ -127,8 +127,6 @@ namespace EndfieldWidget {
 
       calendarArtworkTransportOverride = http;
       ShowCalendar();
-      calendarDialog.Width = 1160;
-      calendarDialog.Height = 790;
       var now = calendarNow();
       var today = Clock.Local(now).Date;
       var bannerDay = Clock.Local(featured.EuropeStart).Date;

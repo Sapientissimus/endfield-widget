@@ -35,6 +35,7 @@ namespace EndfieldWidget {
         calendarRemembered=false;calendarQuery="";calendarFilterMask=CalendarData.Mask(CalendarKind.EventEnd);calendarDetailCache=new Dictionary<string,CalendarDetailRecord>();calendarLastBounds=null;
         var pending=new TaskCompletionSource<CalendarDetailRecord>();calendarDetailFetchOverride=e=>pending.Task;
         ShowCalendar();calendarDialog.Width=960;calendarDialog.Height=790;SelectCalendarDay(end.Date);await CalendarScrollLayout();
+        check(CalendarFind<ScrollViewer>("CalendarBodyScroll").ScrollableHeight<1,"A full-height calendar fits its panes without a redundant outer vertical scrollbar");
         check(calendarDialog.ResizeMode==ResizeMode.CanResize && CalendarVisualElements<ResizeGrip>(calendarDialog).Count(g=>g.IsVisible)==1 && CalendarFind<ResizeGrip>("CalendarResizeGrip").IsVisible,"The calendar shows one resize grip instead of overlapping native-template and custom grips");
         DesktopNative.Rectangle bounds;var handle=new WindowInteropHelper(calendarDialog).Handle;
         DesktopNative.GetWindowRect(handle,out bounds);int packed=((bounds.Bottom-3)<<16)|((bounds.Right-3)&0xffff);

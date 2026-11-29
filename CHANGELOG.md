@@ -2,7 +2,12 @@
 
 ## 1.3.1
 
-**Build 18 · Testing**
+**Build 19 · Testing**
+
+- The calendar fits its opening width to the filter names in the selected language. On narrow screens, the filters stay in one row with a dark scrollbar matching the event lists. Use the mouse wheel, drag the thumb or press Tab to reach the other categories.
+- The month and upcoming events fit the available window height. Long event lists scroll independently, and smaller windows can still scroll to the rest of the calendar.
+
+**Build 18**
 
 - The in-game clock updates every second independently of the widget's background refresh. Sanity and event countdowns still update at their scheduled times.
 - After the laptop wakes, the widget checks whether Endfield is still running. Time spent asleep is excluded from an ongoing game session.

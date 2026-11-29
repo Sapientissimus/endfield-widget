@@ -61,7 +61,51 @@
    <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0,0,0,10"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border x:Name="Face" CornerRadius="9" Background="{DynamicResource CalendarRaisedBrush}" BorderBrush="{DynamicResource CalendarBorderBrush}" BorderThickness="1" Padding="9"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource ThemeAccentBrush}"/></Trigger><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Face" Property="Background" Value="{DynamicResource ThemeSelectionBrush}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
   </Style>
-  <Style TargetType="ScrollBar"><Setter Property="Width" Value="7"/><Setter Property="Background" Value="Transparent"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar"><Grid Background="Transparent"><Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="Vertical" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" Value="{TemplateBinding Value}" ViewportSize="{TemplateBinding ViewportSize}"><Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton><Track.Thumb><Thumb Background="{DynamicResource CalendarBorderBrush}" MinHeight="24"><Thumb.Template><ControlTemplate TargetType="Thumb"><Border x:Name="Face" Background="{TemplateBinding Background}" CornerRadius="3" Margin="1"/><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="{DynamicResource CalendarMutedBrush}"/></Trigger><Trigger Property="IsDragging" Value="True"><Setter TargetName="Face" Property="Background" Value="{DynamicResource ThemeAccentBrush}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Thumb.Template></Thumb></Track.Thumb><Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.IncreaseRepeatButton></Track></Grid></ControlTemplate></Setter.Value></Setter></Style>
+  <ControlTemplate x:Key="CalendarScrollPage" TargetType="RepeatButton">
+   <Border Background="Transparent"/>
+  </ControlTemplate>
+  <Style TargetType="ScrollBar">
+   <Setter Property="Width" Value="7"/>
+   <Setter Property="Background" Value="Transparent"/>
+   <Setter Property="Template"><Setter.Value>
+    <ControlTemplate TargetType="ScrollBar">
+     <Grid Background="{TemplateBinding Background}">
+      <Track x:Name="PART_Track" Orientation="{TemplateBinding Orientation}" Minimum="{TemplateBinding Minimum}"
+             Maximum="{TemplateBinding Maximum}" Value="{TemplateBinding Value}" ViewportSize="{TemplateBinding ViewportSize}">
+       <Track.DecreaseRepeatButton>
+        <RepeatButton x:Name="PageBack" Command="ScrollBar.PageUpCommand" Template="{StaticResource CalendarScrollPage}" Focusable="False"/>
+       </Track.DecreaseRepeatButton>
+       <Track.Thumb>
+        <Thumb x:Name="CalendarThumb" Background="{DynamicResource CalendarBorderBrush}" MinHeight="24">
+         <Thumb.Template><ControlTemplate TargetType="Thumb">
+          <Border x:Name="Face" Background="{TemplateBinding Background}" CornerRadius="3" Margin="1"/>
+          <ControlTemplate.Triggers>
+           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="{DynamicResource CalendarMutedBrush}"/></Trigger>
+           <Trigger Property="IsDragging" Value="True"><Setter TargetName="Face" Property="Background" Value="{DynamicResource ThemeAccentBrush}"/></Trigger>
+          </ControlTemplate.Triggers>
+         </ControlTemplate></Thumb.Template>
+        </Thumb>
+       </Track.Thumb>
+       <Track.IncreaseRepeatButton>
+        <RepeatButton x:Name="PageForward" Command="ScrollBar.PageDownCommand" Template="{StaticResource CalendarScrollPage}" Focusable="False"/>
+       </Track.IncreaseRepeatButton>
+      </Track>
+     </Grid>
+     <ControlTemplate.Triggers>
+      <Trigger Property="Orientation" Value="Vertical"><Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="True"/></Trigger>
+      <Trigger Property="Orientation" Value="Horizontal">
+       <Setter TargetName="PageBack" Property="Command" Value="ScrollBar.PageLeftCommand"/>
+       <Setter TargetName="PageForward" Property="Command" Value="ScrollBar.PageRightCommand"/>
+       <Setter TargetName="CalendarThumb" Property="MinHeight" Value="0"/>
+       <Setter TargetName="CalendarThumb" Property="MinWidth" Value="24"/>
+      </Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value></Setter>
+   <Style.Triggers><Trigger Property="Orientation" Value="Horizontal">
+    <Setter Property="Width" Value="Auto"/><Setter Property="MaxHeight" Value="9"/>
+   </Trigger></Style.Triggers>
+  </Style>
   <Style TargetType="ResizeGrip"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ResizeGrip"><Path Data="M3,12 L12,3 M7,12 L12,7 M11,12 L12,11" Stroke="{DynamicResource CalendarBorderBrush}" StrokeThickness="1.3"/></ControlTemplate></Setter.Value></Setter></Style>
  </Window.Resources>
  <Border x:Name="CalendarFrame" Background="{DynamicResource CalendarWindowBrush}" BorderBrush="{DynamicResource CalendarBorderBrush}" BorderThickness="1" ClipToBounds="True">
@@ -104,7 +148,8 @@
      <Button x:Name="CalendarClearSearch" Width="28" Height="28" Padding="0" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0" Background="Transparent" HorizontalContentAlignment="Center" Visibility="Collapsed" AutomationProperties.Name="{DynamicResource Locale.3b7ea51793e9d906afa06afb}"><Path Width="8" Height="8" Stretch="Uniform" Data="M0,0 L8,8 M8,0 L0,8" Stroke="{DynamicResource CalendarMutedBrush}" StrokeThickness="1.3"/></Button>
     </Grid>
      <TextBlock x:Name="CalendarLiveStatus" Grid.Row="2" Grid.ColumnSpan="2" Margin="1,1,0,0" HorizontalAlignment="Right" FontSize="10" Foreground="{DynamicResource CalendarMutedBrush}" TextWrapping="Wrap"/>
-     <WrapPanel x:Name="CalendarFilters" Grid.Column="1" Margin="12,1,0,0">
+     <ScrollViewer x:Name="CalendarFilterScroll" Grid.Column="1" Margin="12,1,0,0" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Auto" CanContentScroll="False">
+     <StackPanel x:Name="CalendarFilters" Orientation="Horizontal">
     <ToggleButton x:Name="CalendarAll" Style="{DynamicResource CalendarFilterStyle}" Content="{DynamicResource Locale.a52ace420f2175d08b1577a1}" Tag="1023" IsChecked="True"/>
     <ToggleButton x:Name="CalendarMaintenance" Style="{DynamicResource CalendarFilterStyle}" Content="{DynamicResource Locale.17ccfa5b681e3e7b29316598}" Tag="1" IsChecked="True"/>
     <ToggleButton x:Name="CalendarDebuts" Style="{DynamicResource CalendarFilterStyle}" Content="{DynamicResource Locale.8046d13cf5e399708f596196}" Tag="2" IsChecked="True"/>
@@ -114,7 +159,8 @@
     <ToggleButton x:Name="CalendarEventStarts" Style="{DynamicResource CalendarFilterStyle}" Content="{DynamicResource Locale.b7d32af8eb84749f0f8229db}" Tag="16" IsChecked="True"/>
     <ToggleButton x:Name="CalendarEventEnds" Style="{DynamicResource CalendarFilterStyle}" Content="{DynamicResource Locale.adbc4258f0e3c574fe13e260}" Tag="8" IsChecked="True"/>
     <ToggleButton x:Name="CalendarMilestones" Style="{DynamicResource CalendarFilterStyle}" Content="{DynamicResource Locale.9e86248cf2351e388065b803}" Tag="32" IsChecked="True"/>
-   </WrapPanel>
+     </StackPanel>
+     </ScrollViewer>
     </Grid>
    <ScrollViewer x:Name="CalendarBodyScroll" Grid.Row="2" Margin="14,0,10,12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False" Padding="0,0,5,0">
     <Grid x:Name="CalendarBody"><Grid.ColumnDefinitions><ColumnDefinition x:Name="CalendarLeftColumn" Width="1.2*"/><ColumnDefinition x:Name="CalendarGap" Width="14"/><ColumnDefinition x:Name="CalendarRightColumn" Width="*"/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>

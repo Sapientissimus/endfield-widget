@@ -91,6 +91,14 @@ namespace EndfieldWidget {
       CalendarFind<ListBox>("CalendarEvents").ItemTemplate=calendarCardTemplate;
       CalendarScrolling.Attach(CalendarFind<ListBox>("CalendarEvents"));
       CalendarScrolling.Attach(CalendarFind<ListBox>("CalendarAgenda"));
+      CalendarFind<ScrollViewer>("CalendarBodyScroll").ScrollChanged+=(s,e)=>{
+        if(ReferenceEquals(e.OriginalSource,s) && e.ViewportHeightChange!=0)LayoutCalendar();
+      };
+      CalendarFind<WrapPanel>("CalendarLegend").SizeChanged+=(s,e)=>LayoutCalendar();
+      CalendarFind<ScrollViewer>("CalendarFilterScroll").PreviewMouseWheel+=(s,e)=>{
+        var scroll=(ScrollViewer)s;if(scroll.ScrollableWidth<=0)return;
+        scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset-e.Delta);e.Handled=true;
+      };
       CalendarFind<TextBox>("CalendarSearch").Text=calendarQuery;
       CalendarFind<TextBox>("CalendarSearch").TextChanged+=(s,e)=>{
         UpdateCalendarSearchHint();if(calendarSearchTimer==null)return;calendarSearchTimer.Stop();calendarSearchTimer.Start();
@@ -110,7 +118,7 @@ namespace EndfieldWidget {
       CalendarFind<Button>("CalendarPickerApply").Click+=(s,e)=>ApplyCalendarPicker();
       var monthPicker=CalendarFind<ComboBox>("CalendarPickerMonth");var culture=L.Culture;
       monthPicker.ItemsSource=Enumerable.Range(1,12).Select(m=>culture.DateTimeFormat.GetMonthName(m)).ToArray();
-      foreach(ToggleButton filter in CalendarFind<WrapPanel>("CalendarFilters").Children)filter.Click+=CalendarFilterClicked;
+      foreach(ToggleButton filter in CalendarFind<StackPanel>("CalendarFilters").Children)filter.Click+=CalendarFilterClicked;
       CalendarFind<UniformGrid>("CalendarDays").PreviewKeyDown+=CalendarDayKey;
       CalendarFind<ListBox>("CalendarAgenda").SelectionChanged+=(s,e)=>{
         if(calendarRendering)return;var model=CalendarFind<ListBox>("CalendarAgenda").SelectedItem as CalendarCardModel;
@@ -128,11 +136,11 @@ namespace EndfieldWidget {
       dialog.Closed+=(s,e)=>ReleaseCalendar(dialog);
       dialog.Loaded+=(s,e)=>{LayoutCalendar();LoadCalendarHeroArtwork(CalendarFind<Image>("CalendarHeroImage"));if(!preview && !Storage.Isolated)ClampCalendarWindow();};
       DesktopNative.HideFromSwitcher(dialog,false);
-      PositionCalendarWindow(dialog);
+      RenderCalendar(false);PositionCalendarWindow(dialog);
       if(!preview && !Storage.Isolated) {
         calendarDisplayChanged=(s,e)=>PostBackground(()=>ClampCalendarWindow());SystemEvents.DisplaySettingsChanged+=calendarDisplayChanged;
       }
-      RenderCalendar(false);dialog.Show();LayoutCalendar();
+      dialog.Show();LayoutCalendar();
     }
     void ReleaseCalendar(Window dialog) {
       ReleaseCalendarDetails();
@@ -158,8 +166,9 @@ namespace EndfieldWidget {
       return new Rect(Placement.Clamp(desired.Left,work.Left+12,Math.Max(work.Left+12,work.Right-width-12)),Placement.Clamp(desired.Top,work.Top+12,Math.Max(work.Top+12,work.Bottom-height-12)),width,height);
     }
     void PositionCalendarWindow(Window dialog) {
-      const int width=1160,height=790;
+      double width=Math.Max(1160,CalendarToolbarWidth()),height=calendarLastBounds.HasValue?calendarLastBounds.Value.Height:790;
       var work=CalendarWorkArea();var desired=calendarLastBounds??new Rect(work.Left+(work.Width-width)/2,work.Top+(work.Height-height)/2,width,height);
+      desired.Width=Math.Max(desired.Width,width);
       var fitted=FitCalendar(desired,work);dialog.WindowStartupLocation=WindowStartupLocation.Manual;
       dialog.MinWidth=Math.Min(420,fitted.Width);dialog.MinHeight=Math.Min(400,fitted.Height);
       dialog.Width=fitted.Width;dialog.Height=fitted.Height;dialog.Left=fitted.Left;dialog.Top=fitted.Top;
@@ -176,12 +185,26 @@ namespace EndfieldWidget {
       CalendarFind<ColumnDefinition>("CalendarRightColumn").Width=compact?new GridLength(0):new GridLength(1,GridUnitType.Star);
       CalendarFind<ColumnDefinition>("CalendarGap").Width=new GridLength(compact?0:14);
       var agenda=CalendarFind<Grid>("CalendarAgendaPane");Grid.SetColumn(agenda,compact?0:2);Grid.SetRow(agenda,compact?1:0);agenda.Margin=compact?new Thickness(0,14,0,0):new Thickness(0);
-      CalendarFind<ListBox>("CalendarAgenda").Height=Math.Max(260,Math.Min(760,calendarDialog.ActualHeight-238));
-      CalendarFind<ListBox>("CalendarEvents").Height=Math.Max(138,Math.Min(260,calendarDialog.ActualHeight-605));
-      bool stackedToolbar=calendarDialog.ActualWidth<1000;
-      var search=CalendarFind<Grid>("CalendarSearchHost");Grid.SetColumnSpan(search,stackedToolbar?2:1);
-      var filters=CalendarFind<WrapPanel>("CalendarFilters");Grid.SetRow(filters,stackedToolbar?1:0);Grid.SetColumn(filters,stackedToolbar?0:1);Grid.SetColumnSpan(filters,stackedToolbar?2:1);
-      filters.Margin=stackedToolbar?new Thickness(0,2,0,0):new Thickness(12,1,0,0);
+      var body=CalendarFind<ScrollViewer>("CalendarBodyScroll");
+      double viewport=body.ViewportHeight;
+      if(viewport>0) {
+        // In the two-column layout the lists share the height left below their headers.
+        var month=CalendarFind<Grid>("CalendarMonthPane");
+        var dayList=CalendarFind<ListBox>("CalendarEvents");
+        var dayHost=(Grid)dayList.Parent;
+        double monthHeader=month.RowDefinitions.Take(Grid.GetRow(dayHost)).Sum(row=>row.ActualHeight);
+        double daySpace=viewport-monthHeader-dayHost.Margin.Top-dayHost.Margin.Bottom;
+        dayList.Height=Math.Max(compact?138:96,Math.Min(260,daySpace));
+        var agendaList=CalendarFind<ListBox>("CalendarAgenda");
+        var agendaHost=(Grid)agendaList.Parent;
+        double agendaSpace=viewport-agenda.RowDefinitions[0].ActualHeight-agendaHost.Margin.Top-agendaHost.Margin.Bottom;
+        agendaList.Height=Math.Max(260,Math.Min(760,agendaSpace));
+      }
+      double searchWidth=Placement.Clamp(CalendarSearchWidth+calendarDialog.ActualWidth-CalendarToolbarWidth(),160,CalendarSearchWidth);
+      CalendarFind<ColumnDefinition>("CalendarSearchColumn").Width=new GridLength(compact?CalendarSearchWidth:searchWidth);
+      var search=CalendarFind<Grid>("CalendarSearchHost");Grid.SetColumnSpan(search,compact?2:1);
+      var filters=CalendarFind<ScrollViewer>("CalendarFilterScroll");Grid.SetRow(filters,compact?1:0);Grid.SetColumn(filters,compact?0:1);Grid.SetColumnSpan(filters,compact?2:1);
+      filters.Margin=compact?new Thickness(0,2,0,0):new Thickness(CalendarFilterGap,1,0,0);
       bool narrowHeader=calendarDialog.ActualWidth<640;
       CalendarFind<RowDefinition>("CalendarHeaderRow").Height=new GridLength(narrowHeader?80:99);
       CalendarFind<Grid>("CalendarHeaderArt").Opacity=narrowHeader?0.37:1;
@@ -190,6 +213,15 @@ namespace EndfieldWidget {
       CalendarFind<TextBlock>("CalendarWordmark").FontSize=narrowHeader?29:39;
       CalendarFind<TextBlock>("CalendarHeading").FontSize=narrowHeader?16:22;
       CalendarFind<Border>("CalendarTitleDivider").Margin=new Thickness(narrowHeader?13:22,0,narrowHeader?13:22,0);
+    }
+    const double CalendarSearchWidth=250,CalendarFilterGap=12;
+    double CalendarToolbarWidth() {
+      var filters=CalendarFind<StackPanel>("CalendarFilters");
+      filters.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
+      var margin=CalendarFind<Grid>("CalendarToolbar").Margin;
+      var frame=CalendarFind<Border>("CalendarFrame").BorderThickness;
+      // Allow for pixel rounding at fractional Windows scale factors.
+      return Math.Ceiling(CalendarSearchWidth+CalendarFilterGap+filters.DesiredSize.Width+margin.Left+margin.Right+frame.Left+frame.Right)+2;
     }
     void MoveCalendarMonth(int offset) {
       if(offset<0 && calendarMonth.Year==1 && calendarMonth.Month==1 || offset>0 && calendarMonth.Year==9998 && calendarMonth.Month==12)return;
@@ -245,9 +277,11 @@ namespace EndfieldWidget {
         CalendarFind<Button>("CalendarPrevious").IsEnabled=calendarMonth>new DateTime(1,1,1);CalendarFind<Button>("CalendarNext").IsEnabled=calendarMonth<new DateTime(9998,12,1);
         CalendarFind<Button>("CalendarUpcoming").IsEnabled=calendarSnapshot.NearestDay(now).HasValue;
         int available=calendarRecords.Aggregate(0,(mask,e)=>mask|CalendarData.Mask(e.Kind));
-        foreach(ToggleButton filter in CalendarFind<WrapPanel>("CalendarFilters").Children) {
+        bool filtersChanged=false;
+        foreach(ToggleButton filter in CalendarFind<StackPanel>("CalendarFilters").Children) {
           int bit=int.Parse((string)filter.Tag,CultureInfo.InvariantCulture);
-          filter.Visibility=bit==CalendarData.AllKinds || (available&bit)!=0?Visibility.Visible:Visibility.Collapsed;
+          var visibility=bit==CalendarData.AllKinds || (available&bit)!=0?Visibility.Visible:Visibility.Collapsed;
+          if(filter.Visibility!=visibility){filter.Visibility=visibility;filtersChanged=true;}
           filter.IsChecked=bit==CalendarData.AllKinds?calendarFilterMask==CalendarData.AllKinds:(calendarFilterMask&bit)!=0;
         }
         CalendarFind<TextBlock>("CalendarLiveStatus").Text=calendarCacheFailed?L.T("Data was not saved"):calendarFeed!=null && calendarFeed.Partial?(calendarFeed.SuccessCount>0?L.T("Some dates were updated"):L.T("Showing saved dates")):!preview && !calendarFeedLive?L.T("Saved dates"):"";
@@ -266,6 +300,7 @@ namespace EndfieldWidget {
           RequestRealizedCalendarArtwork(CalendarFind<ListBox>("CalendarAgenda"));
         }
         ScheduleCalendarPaint(now);UpdateCalendarSearchHint();
+        if(filtersChanged && calendarDialog.IsLoaded)LayoutCalendar();
       }finally{calendarRendering=false;}
     }
     void RenderCalendarDays(DateTime today) {

@@ -284,10 +284,51 @@ namespace EndfieldWidget {
         check(calendarDayVisuals.Single(v=>(DateTime)v.Button.Tag==now.Date).Button.BorderThickness.Left>1 && calendarDayVisuals.Single(v=>(DateTime)v.Button.Tag==priorNow.Date).Button.BorderThickness.Left==1,"The shared background tick moves the Today outline across midnight while preserving selection");now=priorNow;RenderCalendar(false);
         SaveImage(calendarDialog,Path.Combine(folder,"calendar-overview.png"));
         await CheckCalendarCardArtwork(check,folder);
+        string toolbarLanguage=L.Code;
+        try {
+          foreach(string language in new[]{"en","ru","uk"}) {
+            calendarDialog.Close();L.Set(language);calendarLastBounds=new Rect(0,0,600,650);ShowCalendar();await CalendarScrollLayout();
+            var work=CalendarWorkArea();
+            double expectedWidth=Math.Min(Math.Max(1160,CalendarToolbarWidth()),work.Width-24);
+            double expectedHeight=Math.Min(650,work.Height-24);
+            check(calendarDialog.ActualWidth>=expectedWidth-1 && Math.Abs(calendarDialog.ActualHeight-expectedHeight)<1,"Opening the "+language+" calendar fits translated filters and preserves a height that fits the display");
+            var buttons=CalendarFind<StackPanel>("CalendarFilters").Children.OfType<ToggleButton>().Where(button=>button.IsVisible).ToArray();
+            check(buttons.Select(button=>Math.Round(button.TranslatePoint(new Point(),CalendarFind<StackPanel>("CalendarFilters")).Y)).Distinct().Count()==1,"Translated "+language+" categories open in one filter row");
+            calendarDialog.Height=790;await CalendarScrollLayout();
+            foreach(double width in new[]{1160.0,1040.0}) {
+              calendarDialog.Width=width;calendarDialog.Height=width==1040?740:790;await CalendarScrollLayout();
+              var resizedBody=CalendarFind<ScrollViewer>("CalendarBodyScroll");
+              check(resizedBody.ScrollableHeight<1,"The "+language+" calendar fits after resizing to "+width+" (vertical overflow "+resizedBody.ScrollableHeight+")");
+            }
+          }
+        }finally{L.Set(toolbarLanguage);}
         foreach(double scale in new[]{1,1.25,1.5,1.75,2}) {
           calendarDialog.Width=Math.Max(420,1160/scale);calendarDialog.Height=Math.Max(400,790/scale);calendarDialog.UpdateLayout();LayoutCalendar();calendarDialog.UpdateLayout();
           bool stacked=calendarDialog.ActualWidth<790;check(Grid.GetRow(CalendarFind<Grid>("CalendarAgendaPane"))==(stacked?1:0) && CalendarFind<Button>("CalendarClose").IsVisible && CalendarFind<ScrollViewer>("CalendarBodyScroll").ViewportHeight>0,"Responsive logical layout remains navigable at simulated DPI "+scale.ToString(CultureInfo.InvariantCulture));
-          check(Grid.GetRow(CalendarFind<WrapPanel>("CalendarFilters"))==(calendarDialog.ActualWidth<1000?1:0),"Search and filter controls share the wide toolbar and stack at narrower widths");
+          check(Grid.GetRow(CalendarFind<ScrollViewer>("CalendarFilterScroll"))==(calendarDialog.ActualWidth<790?1:0),"Search and filter controls share the wide toolbar and stack only in the single-column calendar");
+          var visibleFilters=CalendarFind<StackPanel>("CalendarFilters").Children.OfType<ToggleButton>().Where(button=>button.IsVisible).ToArray();
+          check(visibleFilters.Select(button=>Math.Round(button.TranslatePoint(new Point(),CalendarFind<StackPanel>("CalendarFilters")).Y)).Distinct().Count()==1,"Filter categories stay in one horizontally scrollable row at simulated DPI "+scale.ToString(CultureInfo.InvariantCulture));
+          var filterScroll=CalendarFind<ScrollViewer>("CalendarFilterScroll");
+          if(filterScroll.ScrollableWidth>0) {
+            filterScroll.ScrollToLeftEnd();await CalendarScrollLayout();CalendarWheel(visibleFilters[0],-120);await CalendarScrollLayout();
+            check(filterScroll.HorizontalOffset>0,"The mouse wheel reaches overflowing filter categories at simulated DPI "+scale.ToString(CultureInfo.InvariantCulture));
+            filterScroll.ScrollToLeftEnd();await CalendarScrollLayout();
+            var bar=CalendarVisualElements<ScrollBar>(filterScroll).Single(scrollbar=>scrollbar.Orientation==Orientation.Horizontal);
+            var track=(Track)bar.Template.FindName("PART_Track",bar);
+            var vertical=CalendarVisualElements<ScrollBar>(CalendarFind<ListBox>("CalendarAgenda")).First(b=>b.Orientation==Orientation.Vertical);
+            check(bar.Template==vertical.Template && bar.Template.FindName("CalendarThumb",bar)==track.Thumb,"Horizontal and vertical calendar scrollbars share the same themed thumb and track");
+            check(track.Orientation==Orientation.Horizontal && track.DecreaseRepeatButton.Command==ScrollBar.PageLeftCommand && track.IncreaseRepeatButton.Command==ScrollBar.PageRightCommand,"The themed filter scrollbar uses horizontal paging commands at simulated DPI "+scale.ToString(CultureInfo.InvariantCulture));
+            track.Thumb.RaiseEvent(new DragStartedEventArgs(0,0){RoutedEvent=Thumb.DragStartedEvent});
+            track.Thumb.RaiseEvent(new DragDeltaEventArgs(35,0){RoutedEvent=Thumb.DragDeltaEvent});
+            track.Thumb.RaiseEvent(new DragCompletedEventArgs(35,0,false){RoutedEvent=Thumb.DragCompletedEvent});await CalendarScrollLayout();
+            check(filterScroll.HorizontalOffset>0,"Dragging the themed horizontal thumb reaches overflowing filter categories at simulated DPI "+scale.ToString(CultureInfo.InvariantCulture));
+            visibleFilters.First().Focus();
+            var nextFilter=new TraversalRequest(FocusNavigationDirection.Next);
+            for(int i=1;i<visibleFilters.Length;i++)visibleFilters[i-1].MoveFocus(nextFilter);
+            await CalendarScrollLayout();
+            var lastBounds=visibleFilters.Last().TransformToAncestor(filterScroll).TransformBounds(new Rect(visibleFilters.Last().RenderSize));
+            check(visibleFilters.Last().IsKeyboardFocused && lastBounds.Right<=filterScroll.ActualWidth+1 && lastBounds.Left>=-1,"Tab navigation reveals the final overflowing category at simulated DPI "+scale.ToString(CultureInfo.InvariantCulture));
+          }
           check(CalendarFind<TextBlock>("CalendarWordmark").FontSize==(calendarDialog.ActualWidth<640?29:39) && CalendarFind<Grid>("CalendarHeaderArt").Opacity==(calendarDialog.ActualWidth<640?0.37:1),"The header scales the brand and keeps the title readable on narrow windows");
           SaveImage(calendarDialog,Path.Combine(folder,"calendar-dpi-"+scale.ToString(CultureInfo.InvariantCulture).Replace('.','_')+".png"));
         }
